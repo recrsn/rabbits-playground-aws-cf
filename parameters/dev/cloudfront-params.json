@@ -1,0 +1,38 @@
+[
+  {
+    "ParameterKey": "Environment",
+    "ParameterValue": "dev"
+  },
+  {
+    "ParameterKey": "ProjectName",
+    "ParameterValue": "myproject"
+  },
+  {
+    "ParameterKey": "S3StackName",
+    "ParameterValue": "myproject-dev-s3"
+  },
+  {
+    "ParameterKey": "DefaultTTL",
+    "ParameterValue": "3600"
+  },
+  {
+    "ParameterKey": "StaticTTL",
+    "ParameterValue": "86400"
+  },
+  {
+    "ParameterKey": "ImageTTL",
+    "ParameterValue": "86400"
+  },
+  {
+    "ParameterKey": "PriceClass",
+    "ParameterValue": "PriceClass_100"
+  },
+  {
+    "ParameterKey": "CustomDomainName",
+    "ParameterValue": ""
+  },
+  {
+    "ParameterKey": "ACMCertificateArn",
+    "ParameterValue": ""
+  }
+]

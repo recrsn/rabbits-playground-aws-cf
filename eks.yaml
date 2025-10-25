@@ -1,0 +1,341 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'EKS Cluster with managed node groups'
+
+Parameters:
+  Environment:
+    Type: String
+    Description: Environment name
+    AllowedValues:
+      - dev
+      - prod
+    Default: dev
+
+  ProjectName:
+    Type: String
+    Description: Project name for resource naming
+    Default: myproject
+
+  VpcStackName:
+    Type: String
+    Description: Name of the VPC stack to import values from
+    Default: myproject-dev-vpc
+
+  ClusterName:
+    Type: String
+    Description: EKS cluster name
+    Default: dev-eks-cluster
+
+  KubernetesVersion:
+    Type: String
+    Description: Kubernetes version
+    Default: '1.28'
+
+  EndpointPrivateAccess:
+    Type: String
+    Description: Enable private API endpoint access
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Default: 'false'
+
+  EndpointPublicAccess:
+    Type: String
+    Description: Enable public API endpoint access
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Default: 'true'
+
+  NodeInstanceType:
+    Type: String
+    Description: EC2 instance type for nodes
+    Default: t4g.medium
+
+  NodeCapacityType:
+    Type: String
+    Description: Capacity type for node group
+    AllowedValues:
+      - ON_DEMAND
+      - SPOT
+    Default: SPOT
+
+  NodeDesiredSize:
+    Type: Number
+    Description: Desired number of nodes
+    Default: 2
+
+  NodeMinSize:
+    Type: Number
+    Description: Minimum number of nodes
+    Default: 1
+
+  NodeMaxSize:
+    Type: Number
+    Description: Maximum number of nodes
+    Default: 3
+
+  LogRetentionDays:
+    Type: Number
+    Description: CloudWatch log retention in days
+    Default: 7
+
+Resources:
+  # CloudWatch Log Group for EKS
+  EKSLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/eks/${ClusterName}/cluster'
+      RetentionInDays: !Ref LogRetentionDays
+
+  # IAM Role for EKS Cluster
+  EKSClusterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-eks-cluster-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: eks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonEKSClusterPolicy
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eks-cluster-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # EKS Cluster Security Group
+  EKSClusterSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub '${ProjectName}-${Environment}-eks-cluster-sg'
+      GroupDescription: Security group for EKS cluster
+      VpcId:
+        Fn::ImportValue: !Sub '${VpcStackName}-VpcId'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eks-cluster-sg'
+        - Key: Environment
+          Value: !Ref Environment
+
+  EKSClusterSecurityGroupIngressHTTPS:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EKSClusterSecurityGroup
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      SourceSecurityGroupId: !Ref EKSNodeSecurityGroup
+      Description: Allow nodes to communicate with the cluster API
+
+  # EKS Node Security Group
+  EKSNodeSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub '${ProjectName}-${Environment}-eks-node-sg'
+      GroupDescription: Security group for EKS nodes
+      VpcId:
+        Fn::ImportValue: !Sub '${VpcStackName}-VpcId'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eks-node-sg'
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: !Sub 'kubernetes.io/cluster/${ClusterName}'
+          Value: owned
+
+  EKSNodeSecurityGroupIngressSelf:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EKSNodeSecurityGroup
+      IpProtocol: -1
+      SourceSecurityGroupId: !Ref EKSNodeSecurityGroup
+      Description: Allow nodes to communicate with each other
+
+  EKSNodeSecurityGroupIngressCluster:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EKSNodeSecurityGroup
+      IpProtocol: tcp
+      FromPort: 1025
+      ToPort: 65535
+      SourceSecurityGroupId: !Ref EKSClusterSecurityGroup
+      Description: Allow cluster to communicate with nodes
+
+  EKSNodeSecurityGroupIngressClusterHTTPS:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EKSNodeSecurityGroup
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      SourceSecurityGroupId: !Ref EKSClusterSecurityGroup
+      Description: Allow cluster to communicate with nodes on 443
+
+  # EKS Cluster
+  EKSCluster:
+    Type: AWS::EKS::Cluster
+    Properties:
+      Name: !Ref ClusterName
+      Version: !Ref KubernetesVersion
+      RoleArn: !GetAtt EKSClusterRole.Arn
+      ResourcesVpcConfig:
+        SecurityGroupIds:
+          - !Ref EKSClusterSecurityGroup
+        SubnetIds:
+          - Fn::ImportValue: !Sub '${VpcStackName}-PrivateSubnet1'
+          - Fn::ImportValue: !Sub '${VpcStackName}-PrivateSubnet2'
+          - Fn::ImportValue: !Sub '${VpcStackName}-PrivateSubnet3'
+          - Fn::ImportValue: !Sub '${VpcStackName}-PublicSubnet1'
+          - Fn::ImportValue: !Sub '${VpcStackName}-PublicSubnet2'
+          - Fn::ImportValue: !Sub '${VpcStackName}-PublicSubnet3'
+        EndpointPrivateAccess: !Ref EndpointPrivateAccess
+        EndpointPublicAccess: !Ref EndpointPublicAccess
+      Logging:
+        ClusterLogging:
+          EnabledTypes:
+            - Type: api
+            - Type: audit
+            - Type: authenticator
+            - Type: controllerManager
+            - Type: scheduler
+      Tags:
+        - Key: Name
+          Value: !Ref ClusterName
+        - Key: Environment
+          Value: !Ref Environment
+
+  # OIDC Provider for IRSA
+  EKSClusterOIDCProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: !GetAtt EKSCluster.OpenIdConnectIssuerUrl
+      ClientIdList:
+        - sts.amazonaws.com
+      ThumbprintList:
+        - 9e99a48a9960b14926bb7f3b02e22da2b0ab7280
+      Tags:
+        - Key: Name
+          Value: !Sub '${ClusterName}-oidc'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # IAM Role for EKS Node Group
+  EKSNodeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-eks-node-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy
+        - arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy
+        - arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-eks-node-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # EKS Node Group
+  EKSNodeGroup:
+    Type: AWS::EKS::Nodegroup
+    DependsOn: EKSCluster
+    Properties:
+      NodegroupName: !Sub '${ClusterName}-node-group'
+      ClusterName: !Ref ClusterName
+      NodeRole: !GetAtt EKSNodeRole.Arn
+      Subnets:
+        - Fn::ImportValue: !Sub '${VpcStackName}-PrivateSubnet1'
+        - Fn::ImportValue: !Sub '${VpcStackName}-PrivateSubnet2'
+        - Fn::ImportValue: !Sub '${VpcStackName}-PrivateSubnet3'
+      ScalingConfig:
+        DesiredSize: !Ref NodeDesiredSize
+        MinSize: !Ref NodeMinSize
+        MaxSize: !Ref NodeMaxSize
+      InstanceTypes:
+        - !Ref NodeInstanceType
+      AmiType: AL2_ARM_64
+      CapacityType: !Ref NodeCapacityType
+      RemoteAccess:
+        Ec2SshKey: !Ref AWS::NoValue
+      Tags:
+        Name: !Sub '${ClusterName}-node-group'
+        Environment: !Ref Environment
+
+  # EKS Addons
+  VPCCNIAddon:
+    Type: AWS::EKS::Addon
+    DependsOn: EKSNodeGroup
+    Properties:
+      ClusterName: !Ref ClusterName
+      AddonName: vpc-cni
+      ResolveConflicts: OVERWRITE
+
+  CoreDNSAddon:
+    Type: AWS::EKS::Addon
+    DependsOn: EKSNodeGroup
+    Properties:
+      ClusterName: !Ref ClusterName
+      AddonName: coredns
+      ResolveConflicts: OVERWRITE
+
+  KubeProxyAddon:
+    Type: AWS::EKS::Addon
+    DependsOn: EKSNodeGroup
+    Properties:
+      ClusterName: !Ref ClusterName
+      AddonName: kube-proxy
+      ResolveConflicts: OVERWRITE
+
+Outputs:
+  ClusterName:
+    Description: EKS Cluster Name
+    Value: !Ref ClusterName
+    Export:
+      Name: !Sub '${AWS::StackName}-ClusterName'
+
+  ClusterEndpoint:
+    Description: EKS Cluster Endpoint
+    Value: !GetAtt EKSCluster.Endpoint
+    Export:
+      Name: !Sub '${AWS::StackName}-ClusterEndpoint'
+
+  ClusterArn:
+    Description: EKS Cluster ARN
+    Value: !GetAtt EKSCluster.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-ClusterArn'
+
+  ClusterSecurityGroupId:
+    Description: Security group ID for EKS cluster
+    Value: !Ref EKSClusterSecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-ClusterSecurityGroupId'
+
+  NodeSecurityGroupId:
+    Description: Security group ID for EKS nodes
+    Value: !Ref EKSNodeSecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-NodeSecurityGroupId'
+
+  OIDCProviderArn:
+    Description: ARN of the OIDC Provider for IRSA
+    Value: !Ref EKSClusterOIDCProvider
+    Export:
+      Name: !Sub '${AWS::StackName}-OIDCProviderArn'
+
+  OIDCProviderUrl:
+    Description: OIDC Provider URL
+    Value: !GetAtt EKSCluster.OpenIdConnectIssuerUrl
+    Export:
+      Name: !Sub '${AWS::StackName}-OIDCProviderUrl'

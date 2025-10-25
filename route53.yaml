@@ -1,0 +1,186 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Route53 DNS configuration'
+
+Parameters:
+  Environment:
+    Type: String
+    Description: Environment name
+    AllowedValues:
+      - dev
+      - prod
+    Default: dev
+
+  ProjectName:
+    Type: String
+    Description: Project name for resource naming
+    Default: myproject
+
+  DomainName:
+    Type: String
+    Description: Domain name
+    Default: example.com
+
+  CreateHostedZone:
+    Type: String
+    Description: Create new hosted zone or use existing
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Default: 'true'
+
+  ExistingHostedZoneId:
+    Type: String
+    Description: Existing hosted zone ID (required if CreateHostedZone is false)
+    Default: ''
+
+  CloudFrontStackName:
+    Type: String
+    Description: Name of the CloudFront stack to import values from
+    Default: myproject-dev-cloudfront
+
+  BastionStackName:
+    Type: String
+    Description: Name of the Bastion stack to import values from
+    Default: myproject-dev-bastion
+
+  CreateBastionRecord:
+    Type: String
+    Description: Create DNS record for bastion host
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Default: 'true'
+
+  BastionSubdomain:
+    Type: String
+    Description: Subdomain for bastion host
+    Default: bastion
+
+  CreateCloudFrontRecord:
+    Type: String
+    Description: Create DNS record for CloudFront distribution
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Default: 'true'
+
+  CloudFrontSubdomain:
+    Type: String
+    Description: Subdomain for CloudFront (leave empty for apex)
+    Default: ''
+
+Conditions:
+  ShouldCreateHostedZone: !Equals [!Ref CreateHostedZone, 'true']
+  ShouldCreateBastionRecord: !Equals [!Ref CreateBastionRecord, 'true']
+  ShouldCreateCloudFrontRecord: !Equals [!Ref CreateCloudFrontRecord, 'true']
+  IsCloudFrontApex: !Equals [!Ref CloudFrontSubdomain, '']
+
+Resources:
+  # Hosted Zone
+  HostedZone:
+    Type: AWS::Route53::HostedZone
+    Condition: ShouldCreateHostedZone
+    Properties:
+      Name: !Ref DomainName
+      HostedZoneConfig:
+        Comment: !Sub 'Hosted zone for ${ProjectName}-${Environment}'
+      HostedZoneTags:
+        - Key: Name
+          Value: !Ref DomainName
+        - Key: Environment
+          Value: !Ref Environment
+
+  # Bastion A Record
+  BastionARecord:
+    Type: AWS::Route53::RecordSet
+    Condition: ShouldCreateBastionRecord
+    Properties:
+      HostedZoneId: !If
+        - ShouldCreateHostedZone
+        - !Ref HostedZone
+        - !Ref ExistingHostedZoneId
+      Name: !Sub '${BastionSubdomain}.${DomainName}'
+      Type: A
+      TTL: 300
+      ResourceRecords:
+        - Fn::ImportValue: !Sub '${BastionStackName}-BastionPublicIP'
+
+  # CloudFront A Record (IPv4)
+  CloudFrontARecord:
+    Type: AWS::Route53::RecordSet
+    Condition: ShouldCreateCloudFrontRecord
+    Properties:
+      HostedZoneId: !If
+        - ShouldCreateHostedZone
+        - !Ref HostedZone
+        - !Ref ExistingHostedZoneId
+      Name: !If
+        - IsCloudFrontApex
+        - !Ref DomainName
+        - !Sub '${CloudFrontSubdomain}.${DomainName}'
+      Type: A
+      AliasTarget:
+        HostedZoneId: Z2FDTNDATAQYW2  # CloudFront hosted zone ID (global)
+        DNSName:
+          Fn::ImportValue: !Sub '${CloudFrontStackName}-DistributionDomainName'
+        EvaluateTargetHealth: false
+
+  # CloudFront AAAA Record (IPv6)
+  CloudFrontAAAARecord:
+    Type: AWS::Route53::RecordSet
+    Condition: ShouldCreateCloudFrontRecord
+    Properties:
+      HostedZoneId: !If
+        - ShouldCreateHostedZone
+        - !Ref HostedZone
+        - !Ref ExistingHostedZoneId
+      Name: !If
+        - IsCloudFrontApex
+        - !Ref DomainName
+        - !Sub '${CloudFrontSubdomain}.${DomainName}'
+      Type: AAAA
+      AliasTarget:
+        HostedZoneId: Z2FDTNDATAQYW2  # CloudFront hosted zone ID (global)
+        DNSName:
+          Fn::ImportValue: !Sub '${CloudFrontStackName}-DistributionDomainName'
+        EvaluateTargetHealth: false
+
+Outputs:
+  HostedZoneId:
+    Description: Hosted Zone ID
+    Value: !If
+      - ShouldCreateHostedZone
+      - !Ref HostedZone
+      - !Ref ExistingHostedZoneId
+    Export:
+      Name: !Sub '${AWS::StackName}-HostedZoneId'
+
+  HostedZoneNameServers:
+    Description: Hosted Zone Name Servers
+    Condition: ShouldCreateHostedZone
+    Value: !Join [', ', !GetAtt HostedZone.NameServers]
+    Export:
+      Name: !Sub '${AWS::StackName}-NameServers'
+
+  DomainName:
+    Description: Domain name
+    Value: !Ref DomainName
+    Export:
+      Name: !Sub '${AWS::StackName}-DomainName'
+
+  BastionFQDN:
+    Description: Bastion fully qualified domain name
+    Condition: ShouldCreateBastionRecord
+    Value: !Sub '${BastionSubdomain}.${DomainName}'
+    Export:
+      Name: !Sub '${AWS::StackName}-BastionFQDN'
+
+  CloudFrontFQDN:
+    Description: CloudFront fully qualified domain name
+    Condition: ShouldCreateCloudFrontRecord
+    Value: !If
+      - IsCloudFrontApex
+      - !Ref DomainName
+      - !Sub '${CloudFrontSubdomain}.${DomainName}'
+    Export:
+      Name: !Sub '${AWS::StackName}-CloudFrontFQDN'

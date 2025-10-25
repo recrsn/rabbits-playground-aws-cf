@@ -1,0 +1,46 @@
+[
+  {
+    "ParameterKey": "Environment",
+    "ParameterValue": "dev"
+  },
+  {
+    "ParameterKey": "ProjectName",
+    "ParameterValue": "myproject"
+  },
+  {
+    "ParameterKey": "DomainName",
+    "ParameterValue": "dev.example.com"
+  },
+  {
+    "ParameterKey": "CreateHostedZone",
+    "ParameterValue": "true"
+  },
+  {
+    "ParameterKey": "ExistingHostedZoneId",
+    "ParameterValue": ""
+  },
+  {
+    "ParameterKey": "CloudFrontStackName",
+    "ParameterValue": "myproject-dev-cloudfront"
+  },
+  {
+    "ParameterKey": "BastionStackName",
+    "ParameterValue": "myproject-dev-bastion"
+  },
+  {
+    "ParameterKey": "CreateBastionRecord",
+    "ParameterValue": "true"
+  },
+  {
+    "ParameterKey": "BastionSubdomain",
+    "ParameterValue": "bastion"
+  },
+  {
+    "ParameterKey": "CreateCloudFrontRecord",
+    "ParameterValue": "true"
+  },
+  {
+    "ParameterKey": "CloudFrontSubdomain",
+    "ParameterValue": ""
+  }
+]

@@ -1,0 +1,183 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Bastion host with SSM Session Manager support'
+
+Parameters:
+  Environment:
+    Type: String
+    Description: Environment name
+    AllowedValues:
+      - dev
+      - prod
+    Default: dev
+
+  ProjectName:
+    Type: String
+    Description: Project name for resource naming
+    Default: myproject
+
+  VpcStackName:
+    Type: String
+    Description: Name of the VPC stack to import values from
+    Default: myproject-dev-vpc
+
+  InstanceType:
+    Type: String
+    Description: EC2 instance type
+    Default: t4g.micro
+
+  KeyName:
+    Type: String
+    Description: SSH key pair name (optional)
+    Default: ''
+
+  AllowedSSHCIDR:
+    Type: String
+    Description: CIDR block allowed to SSH to bastion
+    Default: 0.0.0.0/0
+
+Conditions:
+  HasKeyPair: !Not [!Equals [!Ref KeyName, '']]
+
+Mappings:
+  RegionMap:
+    us-east-1:
+      AMI: ami-0c101f26f147fa7fd
+    us-east-2:
+      AMI: ami-036841078a4b68e14
+    us-west-1:
+      AMI: ami-0d9858aa3c6322f73
+    us-west-2:
+      AMI: ami-0f1a5f5ada0e7da53
+    eu-west-1:
+      AMI: ami-0c9c942bd7bf113a2
+    eu-central-1:
+      AMI: ami-0a1ee2fb28fe05df3
+    ap-southeast-1:
+      AMI: ami-0c802847a7dd848c0
+    ap-southeast-2:
+      AMI: ami-0310483fb2b488153
+    ap-northeast-1:
+      AMI: ami-0bba69335379e17f8
+
+Resources:
+  # Elastic IP for Bastion
+  BastionEIP:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-bastion-eip'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # IAM Role for Bastion
+  BastionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-bastion-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-bastion-role'
+        - Key: Environment
+          Value: !Ref Environment
+
+  BastionInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub '${ProjectName}-${Environment}-bastion-profile'
+      Roles:
+        - !Ref BastionRole
+
+  # Security Group for Bastion
+  BastionSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub '${ProjectName}-${Environment}-bastion-sg'
+      GroupDescription: Security group for bastion host
+      VpcId:
+        Fn::ImportValue: !Sub '${VpcStackName}-VpcId'
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref AllowedSSHCIDR
+          Description: Allow SSH access
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+          Description: Allow all outbound traffic
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-bastion-sg'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # Bastion EC2 Instance
+  BastionInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !FindInMap [RegionMap, !Ref 'AWS::Region', AMI]
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKeyPair, !Ref KeyName, !Ref 'AWS::NoValue']
+      IamInstanceProfile: !Ref BastionInstanceProfile
+      SecurityGroupIds:
+        - !Ref BastionSecurityGroup
+      SubnetId:
+        Fn::ImportValue: !Sub '${VpcStackName}-PublicSubnet1'
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 20
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          yum update -y
+          yum install -y amazon-ssm-agent
+          systemctl enable amazon-ssm-agent
+          systemctl start amazon-ssm-agent
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-bastion'
+        - Key: Environment
+          Value: !Ref Environment
+
+  BastionEIPAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      InstanceId: !Ref BastionInstance
+      AllocationId: !GetAtt BastionEIP.AllocationId
+
+Outputs:
+  BastionInstanceId:
+    Description: Bastion instance ID
+    Value: !Ref BastionInstance
+    Export:
+      Name: !Sub '${AWS::StackName}-BastionInstanceId'
+
+  BastionPublicIP:
+    Description: Bastion public IP address
+    Value: !Ref BastionEIP
+    Export:
+      Name: !Sub '${AWS::StackName}-BastionPublicIP'
+
+  BastionSecurityGroupId:
+    Description: Bastion security group ID
+    Value: !Ref BastionSecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-BastionSecurityGroupId'

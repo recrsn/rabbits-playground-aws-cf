@@ -1,0 +1,26 @@
+[
+  {
+    "ParameterKey": "Environment",
+    "ParameterValue": "prod"
+  },
+  {
+    "ParameterKey": "ProjectName",
+    "ParameterValue": "myproject"
+  },
+  {
+    "ParameterKey": "VpcStackName",
+    "ParameterValue": "myproject-prod-vpc"
+  },
+  {
+    "ParameterKey": "InstanceType",
+    "ParameterValue": "t4g.micro"
+  },
+  {
+    "ParameterKey": "KeyName",
+    "ParameterValue": ""
+  },
+  {
+    "ParameterKey": "AllowedSSHCIDR",
+    "ParameterValue": "0.0.0.0/0"
+  }
+]

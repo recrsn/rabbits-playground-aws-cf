@@ -1,0 +1,54 @@
+[
+  {
+    "ParameterKey": "Environment",
+    "ParameterValue": "prod"
+  },
+  {
+    "ParameterKey": "ProjectName",
+    "ParameterValue": "myproject"
+  },
+  {
+    "ParameterKey": "VpcStackName",
+    "ParameterValue": "myproject-prod-vpc"
+  },
+  {
+    "ParameterKey": "ClusterName",
+    "ParameterValue": "prod-eks-cluster"
+  },
+  {
+    "ParameterKey": "KubernetesVersion",
+    "ParameterValue": "1.28"
+  },
+  {
+    "ParameterKey": "EndpointPrivateAccess",
+    "ParameterValue": "true"
+  },
+  {
+    "ParameterKey": "EndpointPublicAccess",
+    "ParameterValue": "false"
+  },
+  {
+    "ParameterKey": "NodeInstanceType",
+    "ParameterValue": "t4g.large"
+  },
+  {
+    "ParameterKey": "NodeCapacityType",
+    "ParameterValue": "ON_DEMAND"
+  },
+  {
+    "ParameterKey": "NodeDesiredSize",
+    "ParameterValue": "3"
+  },
+  {
+    "ParameterKey": "NodeMinSize",
+    "ParameterValue": "3"
+  },
+  {
+    "ParameterKey": "NodeMaxSize",
+    "ParameterValue": "10"
+  },
+  {
+    "ParameterKey": "LogRetentionDays",
+    "ParameterValue": "30"
+  }
+]

@@ -1,0 +1,22 @@
+[
+  {
+    "ParameterKey": "Environment",
+    "ParameterValue": "dev"
+  },
+  {
+    "ParameterKey": "ProjectName",
+    "ParameterValue": "myproject"
+  },
+  {
+    "ParameterKey": "EnableVersioning",
+    "ParameterValue": "Suspended"
+  },
+  {
+    "ParameterKey": "EnableLifecycle",
+    "ParameterValue": "false"
+  },
+  {
+    "ParameterKey": "CloudFrontOAIId",
+    "ParameterValue": ""
+  }
+]
