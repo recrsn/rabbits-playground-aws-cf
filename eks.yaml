@@ -175,6 +175,37 @@ Resources:
       SourceSecurityGroupId: !Ref EKSClusterSecurityGroup
       Description: Allow cluster to communicate with nodes on 443
 
+  EKSNodeSecurityGroupIngressKubelet:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EKSNodeSecurityGroup
+      IpProtocol: tcp
+      FromPort: 10251
+      ToPort: 10251
+      CidrIp:
+        Fn::ImportValue: !Sub '${VpcStackName}-VpcCIDR'
+      Description: Kubelet API
+
+  EKSNodeSecurityGroupIngressSSH:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EKSNodeSecurityGroup
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      CidrIp: 0.0.0.0/0
+      Description: SSH access
+
+  EKSNodeSecurityGroupIngressNodePort:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EKSNodeSecurityGroup
+      IpProtocol: tcp
+      FromPort: 30000
+      ToPort: 32767
+      CidrIp: 0.0.0.0/0
+      Description: NodePort services
+
   # EKS Cluster
   EKSCluster:
     Type: AWS::EKS::Cluster

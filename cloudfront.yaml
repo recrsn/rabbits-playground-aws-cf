@@ -54,6 +54,11 @@ Parameters:
     Description: ACM certificate ARN for custom domain (must be in us-east-1)
     Default: ''
 
+  CostCenter:
+    Type: String
+    Description: Cost center tag for billing
+    Default: engineering
+
 Conditions:
   HasCustomDomain: !Not [!Equals [!Ref CustomDomainName, '']]
 
@@ -291,6 +296,12 @@ Resources:
           Value: !Sub '${ProjectName}-${Environment}-cdn'
         - Key: Environment
           Value: !Ref Environment
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Service
+          Value: CDN
+        - Key: CostCenter
+          Value: !Ref CostCenter
 
 Outputs:
   DistributionId:

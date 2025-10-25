@@ -1,0 +1,149 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'RDS PostgreSQL database with security groups'
+
+Parameters:
+  Environment:
+    Type: String
+    Description: Environment name
+    AllowedValues:
+      - dev
+      - prod
+    Default: dev
+
+  ProjectName:
+    Type: String
+    Description: Project name for resource naming
+    Default: myproject
+
+  VpcStackName:
+    Type: String
+    Description: Name of the VPC stack to import values from
+    Default: myproject-dev-vpc
+
+  InstanceClass:
+    Type: String
+    Description: RDS instance class
+    Default: db.t3.micro
+
+  AllocatedStorage:
+    Type: Number
+    Description: Allocated storage in GB
+    Default: 20
+
+  MaxAllocatedStorage:
+    Type: Number
+    Description: Maximum allocated storage for autoscaling
+    Default: 100
+
+  DatabaseName:
+    Type: String
+    Description: Name of the database
+    Default: mydb
+
+  MasterUsername:
+    Type: String
+    Description: Master username
+    Default: admin
+
+Resources:
+  # RDS Security Group
+  RDSSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub '${ProjectName}-${Environment}-rds-sg'
+      GroupDescription: Security group for RDS
+      VpcId:
+        Fn::ImportValue: !Sub '${VpcStackName}-VpcId'
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          CidrIp: 0.0.0.0/0
+          Description: PostgreSQL from anywhere
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+          Description: Allow all outbound traffic
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-rds-sg'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # DB Subnet Group
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: !Sub '${ProjectName}-${Environment}-db-subnet-group'
+      DBSubnetGroupDescription: Subnet group for RDS
+      SubnetIds:
+        - Fn::ImportValue: !Sub '${VpcStackName}-PrivateSubnet1'
+        - Fn::ImportValue: !Sub '${VpcStackName}-PrivateSubnet2'
+        - Fn::ImportValue: !Sub '${VpcStackName}-PrivateSubnet3'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-db-subnet-group'
+        - Key: Environment
+          Value: !Ref Environment
+
+  # RDS PostgreSQL Instance
+  PostgreSQLInstance:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Sub '${ProjectName}-${Environment}-postgres'
+      Engine: postgres
+      EngineVersion: '14.7'
+      DBInstanceClass: !Ref InstanceClass
+      AllocatedStorage: !Ref AllocatedStorage
+      MaxAllocatedStorage: !Ref MaxAllocatedStorage
+      StorageType: gp3
+      StorageEncrypted: false
+      DBName: !Ref DatabaseName
+      MasterUsername: !Ref MasterUsername
+      MasterUserPassword: admin123
+      VPCSecurityGroups:
+        - !Ref RDSSecurityGroup
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      PubliclyAccessible: true
+      BackupRetentionPeriod: 0
+      DeleteAutomatedBackups: true
+      EnablePerformanceInsights: false
+      EnableCloudwatchLogsExports: []
+      DeletionProtection: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-postgres'
+        - Key: Environment
+          Value: !Ref Environment
+
+Outputs:
+  DBInstanceId:
+    Description: RDS instance ID
+    Value: !Ref PostgreSQLInstance
+    Export:
+      Name: !Sub '${AWS::StackName}-DBInstanceId'
+
+  DBInstanceEndpoint:
+    Description: RDS instance endpoint
+    Value: !GetAtt PostgreSQLInstance.Endpoint.Address
+    Export:
+      Name: !Sub '${AWS::StackName}-DBInstanceEndpoint'
+
+  DBInstancePort:
+    Description: RDS instance port
+    Value: !GetAtt PostgreSQLInstance.Endpoint.Port
+    Export:
+      Name: !Sub '${AWS::StackName}-DBInstancePort'
+
+  DBInstanceArn:
+    Description: RDS instance ARN
+    Value: !Sub 'arn:aws:rds:${AWS::Region}:${AWS::AccountId}:db:${PostgreSQLInstance}'
+    Export:
+      Name: !Sub '${AWS::StackName}-DBInstanceArn'
+
+  DBSecurityGroupId:
+    Description: RDS security group ID
+    Value: !Ref RDSSecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-DBSecurityGroupId'
