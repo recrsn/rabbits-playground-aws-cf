@@ -48,6 +48,27 @@ Resources:
         - Key: Project
           Value: !Ref ProjectName
 
+  # Default Security Group
+  DefaultSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub '${ProjectName}-${Environment}-default-sg'
+      GroupDescription: Default security group allowing all traffic
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+          Description: Allow all inbound
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+          Description: Allow all outbound
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-default-sg'
+        - Key: Environment
+          Value: !Ref Environment
+
   # Internet Gateway
   InternetGateway:
     Type: AWS::EC2::InternetGateway
